@@ -28,6 +28,7 @@ import numpy as np
 import numpy.testing
 import pytest
 from pyorbital.orbital import Orbital
+from pyproj import Geod
 from pyresample.geometry import AreaDefinition, create_area_def
 
 from trollsched.boundary import InstrumentNotSupported, SwathBoundary
@@ -252,8 +253,10 @@ class TestSwathBoundary:
 
         cont = overp_boundary.contour()
 
-        numpy.testing.assert_array_almost_equal(cont[0], LONS2)
-        numpy.testing.assert_array_almost_equal(cont[1], LATS2)
+        # At 89 degrees north a few millimetres can change the sixth decimal
+        # of longitude. Compare the actual distance on the ellipsoid.
+        _, _, distances = Geod(ellps="WGS84").inv(cont[0], cont[1], LONS2, LATS2)
+        np.testing.assert_allclose(distances, 0, atol=0.01)
 
         # NOAA-19 AVHRR:
         tstart = datetime.strptime("20181016 04:00:00", "%Y%m%d %H:%M:%S")
@@ -323,6 +326,16 @@ class TestSwathBoundary:
 
         cov = overp.area_coverage(self.euron1)
         assert cov == pytest.approx(0.103526, 1e-5)
+
+    def test_viirs_edge_independent_of_other_scanpoints(self):
+        """The last detector column has its own acquisition time."""
+        start = datetime(2018, 10, 16, 4, 29, 4)
+        overp = Pass("NOAA-20", start, start + timedelta(seconds=90), orb=self.n20orb, instrument="viirs")
+        boundary = SwathBoundary(overp)
+        last = overp.number_of_fovs - 1
+        edges = boundary.get_instrument_points(overp, start, 2, np.array([0, last]))
+        right = boundary.get_instrument_points(overp, start, 2, np.array([last]))
+        np.testing.assert_allclose(right, np.asarray(edges)[:, :, -1:], rtol=0, atol=1e-8)
 
     def test_swath_coverage_metop(self):
         """Test ascat and avhrr coverages."""

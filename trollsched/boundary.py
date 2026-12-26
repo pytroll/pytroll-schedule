@@ -52,7 +52,10 @@ class SwathBoundary(Boundary):
 
         sgeom = self.create_instrument_geometry(instrument, scans_nb, scanpoints, scan_step, scan_angle)
 
-        times = sgeom.times(utctime)
+        # Pyorbital 1.13+ uses one orbit position per row of a 2-D time array.
+        # Keep each boundary point paired with its own acquisition time.
+        times = sgeom.times(utctime).ravel()
+        sgeom.fovs = sgeom.fovs.reshape(2, -1)
 
         pixel_pos = geoloc.compute_pixels((self.orb.tle._line1,
                                            self.orb.tle._line2),
